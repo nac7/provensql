@@ -36,7 +36,7 @@ A single laptop station with a guided UI + terminal. Four short acts, each ~2 mi
 - **Act 1 — Prove & disprove, live.** Attendee edits a rewrite (e.g. join reordering, predicate pushdown, DISTINCT elimination). provensql returns EQUIVALENT (with the proof reason) or DIFFERENT with a **concrete counterexample row** they can copy and run. Includes a SCHEMA_CHANGE and an honest UNKNOWN so abstention is visible.
 - **Act 2 — Turn on precision.** The same reassociation `a+b+c → (a+b)+c` is EQUIVALENT over integers but the attendee flips column types to `DOUBLE`; provensql now disproves it and shows a Float32 witness, re-executed on the spot to confirm the values actually differ.
 - **Act 3 — Catch a real optimizer bug.** Load the CALCITE-7145 pattern; provensql flags the error-semantics divergence Calcite had to patch, and re-derives Spark's hand-written integral-type guard — "your tool rediscovered a guard a human wrote."
-- **Act 4 — Beat the LLM.** Attendee submits a tricky pair to both an LLM judge and provensql; the LLM confidently answers EQUIVALENT on a pair that isn't (the gpt-5 finding from Paper 1), while provensql refuses or disproves. Drives home *why soundness matters*.
+- **Act 4 — Verdict vs evidence.** Attendee runs a pair through both an LLM judge and provensql. The booth is offline, so judge verdicts are replayed from real calls recorded by `demo/record_llm.py` (model + date shown). Claim no particular LLM outcome: the point is that only provensql returns checkable evidence (proof with assumptions, replayable instance, or a reason for abstaining).
 - **Bring-your-own-SQL:** a free-play mode where attendees paste their own rewrites.
 - **Figure 2:** screenshot of the verdict + witness UI.
 
@@ -45,7 +45,7 @@ Cosette, EQUITAS, SPES, WeTune, QED, VeriEQL, Polygon — all exact-real/total-a
 
 ## Captured figures (in `docs/figures/`)
 - `demo-divergent-witness.png` — the precision engine returning DIVERGENT on `(a+b)+c` vs `a+(b+c)` with a Float32 witness (paper Fig. showing the IEEE-754 disproof + witness UI).
-- `demo-llm-race.png` — provensql DIFFERENT vs an LLM judge's wrong EQUIVALENT on `COUNT(dept)` vs `COUNT(*)` (paper Fig. for §4 Act 4; also the Show HN reply image).
+- (Removed 2026-12-07: `demo-llm-race.png` showed a hand-written "gpt-5" verdict, not a recorded one. Recapture Act 4 only after `demo/record_llm.py` has recorded real verdicts.)
 
 ## Build notes / checklist
 - Register CMT + confirm ORCID on all authors early (desk-reject risk).
