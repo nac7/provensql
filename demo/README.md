@@ -93,16 +93,44 @@ python -m demo.app           # serve on http://127.0.0.1:5000
 
 Attendees pick a scenario and press **Check equivalence**. The four acts:
 
-1. **Prove & disprove** — proofs, a `SCHEMA_CHANGE`, an honest `UNKNOWN`, and a
-   `DIFFERENT` with a copyable witness row (engine: `compare`).
-2. **Turn on precision** — real-number-valid rewrites (reassociation,
-   distribution, cancellation) that diverge under IEEE-754, with a witness
-   (engine: `precision`, Float32).
-3. **Catch a real optimizer bug** — CALCITE-7145 and the `a/b` → `SAFE_DIVIDE`
-   error-changing refactor (engine: `error` lattice).
-4. **Beat the LLM** — the same pair to provensql and a (cached) LLM judge; the
-   judge confidently calls it `EQUIVALENT`, provensql disproves it.
+1. **Prove, disprove, abstain** — proofs, `DIFFERENT` with a replayable witness
+   (`COUNT(dept)` vs `COUNT(*)`, `a > 1` vs `a >= 1`), a `SCHEMA_CHANGE`, and an
+   out-of-fragment `UNKNOWN` with its reason code (engine: `compare`).
+2. **The exact-real blind spot** — `compare` proves `(a+b)+c = a+(b+c)` and prints
+   that it modeled numbers as exact reals; the precision engine then disproves
+   the same rewrite at Float32 and Float64 (DOUBLE) on everyday-magnitude inputs.
+   Every divergence is re-executed in numpy at the same width before it is
+   shown; a witness numpy cannot reproduce is downgraded to `UNKNOWN`.
+3. **Runtime errors** — CALCITE-7145 and the `a/b` → `SAFE_DIVIDE` refactor
+   (engine: `error` lattice).
+4. **Prover vs LLM judge** — the same pair to provensql and an LLM judge. The
+   booth is offline, so judge verdicts are replayed from real recorded calls.
 
-Scenarios live in `scenarios.json`; LLM responses are cached in `llm_cache.json`
-so the booth needs no network.
+### Recording LLM verdicts
+
+`llm_cache.json` may only be written by `record_llm.py`, which calls a real model
+with the evaluation's own judge prompt (`eval/baselines.py`) and stamps each
+entry with the model id and UTC time. Never hand-edit it. Pairs with no
+recording show "No recorded judgment".
+
+```
+python demo/record_llm.py --openai-model gpt-5          # needs OPENAI_API_KEY
+python demo/record_llm.py --anthropic-model <model-id>  # needs ANTHROPIC_API_KEY
+```
+
+### Deep links
+
+`http://127.0.0.1:5000/?s=<scenario id>&run=1` opens a scenario and runs it,
+which is useful for jumping between acts and for capturing figures, e.g.
+`?s=assoc64&run=1`.
+
+### Notes on the precision engine at the booth
+
+- Inputs are bounded to `0` or `0.01 <= |x| <= 1000` (`BOOTH_RANGE` in `app.py`)
+  so witnesses are ordinary numbers; the bound is printed with every verdict.
+- Bit-blasted FP solve time depends heavily on Z3's random seed (one Float64
+  disproof: 0.4 s under one seed, >60 s under another, repeatably). The app
+  tries a fixed seed portfolio with short budgets (`FP_SEED_PORTFOLIO`). Seeds
+  change only search order, never what counts as a witness.
+- The server runs single-threaded because the seed is process-global in Z3.
 

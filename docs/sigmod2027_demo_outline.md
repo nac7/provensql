@@ -1,6 +1,6 @@
 # SIGMOD 2027 Demonstration — provensql (outline)
 
-**Target:** SIGMOD 2027 Demonstration track. **Deadline: Fri Jan 15, 2027** (single round, 11:59pm AoE). **Length: max 4 US-letter pages.** Single PDF. Every author needs a **CMT** account and an **ORCID** (Nachiket: 0009-0000-7932-0952) or the submission is desk-rejected.
+**Target:** SIGMOD 2027 Demonstration track. **Deadline: Mon Jan 11, 2027** (moved up from Jan 15; official CFP re-checked 2026-12-07; 11:59pm AoE). ACM sigconf **9pt**, not anonymous. **Draft: `docs/sigmod2027/provensql_demo.tex` (local-only).** **Length: max 4 US-letter pages.** Single PDF. Every author needs a **CMT** account and an **ORCID** (Nachiket: 0009-0000-7932-0952) or the submission is desk-rejected.
 
 **What a demo paper is (vs. the DBTest outline):** the demo track rewards a *working system and a compelling live experience*, not a research delta. So the center of gravity moves to §4 (the demonstration scenario — what attendees see, touch, and are surprised by). Methodology and formalism compress to a paragraph each and cite the two preprints. Reuse numbers from Paper 1 / Paper 2; do not re-derive.
 

@@ -6,7 +6,28 @@
     "title": "Predicate reorder (safe)",
     "base": "SELECT a FROM t WHERE x > 5 AND y < 10",
     "head": "SELECT a FROM t WHERE y < 10 AND x > 5",
-    "caption": "Reordering AND-ed predicates preserves behavior. provensql proves it."
+    "caption": "Reordering AND-ed predicates preserves behavior. provensql proves it under 3-valued NULL logic.",
+    "judge": true
+  },
+  {
+    "id": "count",
+    "act": "1. Prove & disprove",
+    "engine": "query",
+    "title": "COUNT(col) vs COUNT(*)  (behavior change)",
+    "base": "SELECT COUNT(dept) FROM t",
+    "head": "SELECT COUNT(*) FROM t",
+    "caption": "COUNT(dept) skips NULLs. provensql disproves the rewrite with a five-row witness you can replay.",
+    "judge": true
+  },
+  {
+    "id": "offbyone",
+    "act": "1. Prove & disprove",
+    "engine": "query",
+    "title": "a > 1  vs  a >= 1",
+    "base": "SELECT a FROM t WHERE a > 1",
+    "head": "SELECT a FROM t WHERE a >= 1",
+    "caption": "An off-by-one boundary. The witness contains the row a = 1.",
+    "judge": true
   },
   {
     "id": "schema",
@@ -18,36 +39,48 @@
     "caption": "A changed result shape is a SCHEMA_CHANGE, not an equivalence question."
   },
   {
-    "id": "unknown",
+    "id": "window",
     "act": "1. Prove & disprove",
     "engine": "query",
-    "title": "Undecidable edit (honest abstention)",
-    "base": "SELECT a FROM t WHERE x > 5",
-    "head": "SELECT a FROM t WHERE x > 50",
-    "caption": "Neither proof nor counterexample search resolved this: UNKNOWN, never a guess."
+    "title": "ROW_NUMBER() vs RANK()  (out of fragment)",
+    "base": "SELECT ROW_NUMBER() OVER (ORDER BY a) AS rn FROM t",
+    "head": "SELECT RANK() OVER (ORDER BY a) AS rn FROM t",
+    "caption": "Window functions are outside the decidable fragment, so provensql answers UNKNOWN with a reason code instead of guessing."
   },
   {
-    "id": "count",
-    "act": "1. Prove & disprove",
+    "id": "assoc_exact",
+    "act": "2. Turn on precision (IEEE-754)",
     "engine": "query",
-    "title": "COUNT(col) vs COUNT(*)  (behavior change)",
-    "base": "SELECT COUNT(dept) FROM t",
-    "head": "SELECT COUNT(*) FROM t",
-    "caption": "COUNT(dept) skips NULLs. provensql disproves the rewrite with a replayable witness."
+    "title": "Reassociation in SQL, exact-real model",
+    "base": "SELECT (a + b) + c AS s FROM t",
+    "head": "SELECT a + (b + c) AS s FROM t",
+    "caption": "The core prover, like every published SQL prover, models numbers as exact reals. It proves this rewrite and prints that assumption. Next: drop the assumption."
   },
   {
     "id": "assoc",
     "act": "2. Turn on precision (IEEE-754)",
     "engine": "fp",
-    "title": "Reassociation  (a+b)+c = a+(b+c)",
+    "width": 32,
+    "title": "Reassociation under FLOAT (Float32)",
     "base": "(a + b) + c",
     "head": "a + (b + c)",
-    "caption": "Valid over the reals; an exact-real prover accepts it. Under IEEE-754 DOUBLE it diverges — here is a witness, re-executed to confirm."
+    "caption": "Same rewrite, IEEE-754 single precision: the precision engine finds inputs where the two sides round differently, and numpy re-executes them to confirm."
+  },
+  {
+    "id": "assoc64",
+    "act": "2. Turn on precision (IEEE-754)",
+    "engine": "fp",
+    "width": 64,
+    "title": "Reassociation under DOUBLE (Float64)",
+    "base": "(a + b) + c",
+    "head": "a + (b + c)",
+    "caption": "Double precision. Slower to solve (seconds, not milliseconds) but the same verdict, the same reason Spark restricts this rule to integral types."
   },
   {
     "id": "distrib",
     "act": "2. Turn on precision (IEEE-754)",
     "engine": "fp",
+    "width": 32,
     "title": "Distribution  a*(b+c) = a*b + a*c",
     "base": "a * (b + c)",
     "head": "a*b + a*c",
@@ -57,6 +90,7 @@
     "id": "cancel",
     "act": "2. Turn on precision (IEEE-754)",
     "engine": "fp",
+    "width": 32,
     "title": "Cancellation  (a+b)-b = a",
     "base": "(a + b) - b",
     "head": "a",
@@ -64,39 +98,39 @@
   },
   {
     "id": "calcite7145",
-    "act": "3. Catch a real optimizer bug",
+    "act": "3. Runtime errors",
     "engine": "error",
     "title": "CALCITE-7145:  (10/0) IS NULL  vs  FALSE",
     "base": "(10 / 0) IS NULL",
     "head": "FALSE",
-    "caption": "Calcite once simplified this to false. Division by zero is an ERROR, not a definite false — provensql flags exactly the case Calcite had to patch."
+    "caption": "The simplification reported in CALCITE-7145. Division by zero raises an error rather than yielding a definite false, so the error lattice separates the two."
   },
   {
     "id": "unsafe_div",
-    "act": "3. Catch a real optimizer bug",
+    "act": "3. Runtime errors",
     "engine": "error",
     "title": "a / b  vs  SAFE_DIVIDE(a, b)",
     "base": "a / b",
     "head": "SAFE_DIVIDE(a, b)",
-    "caption": "Error-changing refactor: a/b raises on b=0 where SAFE_DIVIDE returns NULL. DIFFERENT."
+    "caption": "Error-changing refactor: a/b raises on b = 0 where SAFE_DIVIDE returns NULL. DIFFERENT."
   },
   {
     "id": "safe_div",
-    "act": "3. Catch a real optimizer bug",
+    "act": "3. Runtime errors",
     "engine": "error",
     "title": "a / NULLIF(b,0)  vs  SAFE_DIVIDE(a, b)",
     "base": "a / NULLIF(b, 0)",
     "head": "SAFE_DIVIDE(a, b)",
-    "caption": "Guarded with NULLIF, the two agree on every outcome — EQUIVALENT under the error lattice."
+    "caption": "Guarded with NULLIF, the two agree on every outcome: EQUIVALENT under the error lattice."
   },
   {
     "id": "llm_race",
-    "act": "4. Beat the LLM",
+    "act": "4. Prover vs LLM judge",
     "engine": "query",
-    "title": "COUNT(dept) vs COUNT(*)  —  human/LLM intuition vs a prover",
+    "title": "COUNT(dept) vs COUNT(*)  —  verdict vs evidence",
     "base": "SELECT COUNT(dept) FROM t",
     "head": "SELECT COUNT(*) FROM t",
-    "caption": "Run both: the LLM judge confidently calls this EQUIVALENT; provensql disproves it. This is why soundness matters.",
+    "caption": "Run both. Whatever the LLM judge answers, only provensql returns evidence that settles the question: a concrete instance, or a proof, or a stated reason for abstaining.",
     "judge": true
   }
 ]

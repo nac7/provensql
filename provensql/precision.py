@@ -88,11 +88,16 @@ def _same(a, b):
 
 
 def fp_equivalent(sql_a: str, sql_b: str, sort=FSORT, timeout_ms: int = DEFAULT_TIMEOUT_MS,
-                  assume_finite_inputs: bool = True):
+                  assume_finite_inputs: bool = True, input_range=None):
     """Returns (result, witness) where result is 'EQUIVALENT_FP', 'DIVERGENT',
     or 'UNKNOWN'. For 'DIVERGENT', witness is a dict {column: value} on which the
     two expressions produce different floating-point results. A solver timeout
-    yields 'UNKNOWN' -- honest abstention, never a false claim either way."""
+    yields 'UNKNOWN' -- honest abstention, never a false claim either way.
+
+    `input_range=(lo, hi)` restricts every input to 0 or lo <= |x| <= hi, which
+    steers the solver toward ordinary-magnitude witnesses (no subnormals or
+    near-overflow values). Under a range, EQUIVALENT_FP means equal on that
+    range only, so callers must report the range alongside the verdict."""
     variables: dict = {}
     try:
         a = compile_fp(_parse_scalar(sql_a), variables, sort)
@@ -105,6 +110,11 @@ def fp_equivalent(sql_a: str, sql_b: str, sort=FSORT, timeout_ms: int = DEFAULT_
     if assume_finite_inputs:
         for v in variables.values():
             s.add(_finite(v))
+    if input_range is not None:
+        lo, hi = (z3.FPVal(float(x), sort) for x in input_range)
+        for v in variables.values():
+            s.add(z3.Or(z3.fpIsZero(v),
+                        z3.And(z3.fpLEQ(lo, z3.fpAbs(v)), z3.fpLEQ(z3.fpAbs(v), hi))))
     s.add(z3.Not(_same(a, b)))
 
     r = s.check()

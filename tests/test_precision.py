@@ -96,3 +96,21 @@ def test_precision_catches_what_exact_real_stage3_misses():
     assert fp != "EQUIVALENT_FP"
     if fp != "DIVERGENT":
         pytest.skip(f"solver abstained ({fp}); contrast holds only when it disproves")
+
+
+def test_input_range_yields_ordinary_magnitude_witness():
+    # input_range steers the disproof to everyday values (no subnormals or
+    # near-overflow inputs). Every input must lie in the range (or be zero) and
+    # the witness must still genuinely diverge in float32.
+    lo, hi = 0.01, 1000.0
+    res, w = fp_equivalent("(a + b) + c", "a + (b + c)",
+                           timeout_ms=_DISPROVE_TIMEOUT_MS, input_range=(lo, hi))
+    assert res != "EQUIVALENT_FP", "unsound: certified a reassociation as FP-equivalent"
+    if res == "UNKNOWN":
+        pytest.skip("solver abstained on the bounded associativity disproof under budget")
+    a, b, c = _f32(w["a"]), _f32(w["b"]), _f32(w["c"])
+    for x in (a, b, c):
+        assert x == 0 or np.float32(lo) <= abs(x) <= np.float32(hi)
+    lhs = np.float32(np.float32(a + b) + c)
+    rhs = np.float32(a + np.float32(b + c))
+    assert lhs != rhs

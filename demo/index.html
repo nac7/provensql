@@ -62,7 +62,7 @@
 <body>
   <header>
     <h1><span class="m">provensql</span> — live equivalence checking</h1>
-    <span class="tag">Sound by construction: never a false EQUIVALENT.</span>
+    <span class="tag">Never a false EQUIVALENT under the semantics each verdict states.</span>
   </header>
 
   <div class="bar">
@@ -95,7 +95,7 @@
     </div>
   </div>
 
-  <div class="foot">Local demo · engines: compare (Stage 0–4) · precision (IEEE-754) · error lattice · LLM responses cached for offline use.</div>
+  <div class="foot">Local demo · engines: compare (Stage 0–4) · precision (IEEE-754) · error lattice · LLM verdicts replayed from recorded model calls when offline.</div>
 
 <script>
 let SCENARIOS = [];
@@ -111,7 +111,11 @@ async function load() {
     sel.querySelector(`optgroup[label="${s.act}"]`).appendChild(o);
   }
   sel.addEventListener("change", () => select(sel.value));
-  select(SCENARIOS[0].id);
+  // Deep link: ?s=<scenario id>&run=1 jumps to an act (booth shortcuts, figures).
+  const q = new URLSearchParams(location.search);
+  const start = SCENARIOS.some(s => s.id === q.get("s")) ? q.get("s") : SCENARIOS[0].id;
+  select(start);
+  if (q.get("run") === "1") run();
 }
 
 function current() { return SCENARIOS.find(s => s.id === $("scenario").value); }
@@ -147,13 +151,20 @@ function renderVerdict(el, r) {
     `<span class="chip ${r.kind}">${esc(r.verdict)}</span>`
     + (r.reason ? `<p class="reason">${esc(r.reason)}</p>` : "")
     + (assume ? `<ul class="assume">${assume}</ul>` : "")
-    + witnessHtml(r.witness);
+    + witnessHtml(r.witness)
+    + (r.reexecuted ? `<div class="witness"><div class="wl">Re-executed in numpy at that width</div>`
+        + `<table><tr><th>side</th><th>result</th></tr><tr><td>base</td><td>${esc(r.reexecuted.base)}</td></tr>`
+        + `<tr><td>head</td><td>${esc(r.reexecuted.head)}</td></tr></table></div>` : "");
+}
+
+function runBody(s) {
+  return JSON.stringify({engine:s.engine, width:s.width||32, base:$("base").value, head:$("head").value});
 }
 
 async function run() {
   const s = current();
   const r = await (await fetch("/run", {method:"POST", headers:{"Content-Type":"application/json"},
-    body: JSON.stringify({engine:s.engine, base:$("base").value, head:$("head").value})})).json();
+    body: runBody(s)})).json();
   renderVerdict($("verdict"), r);
   return r;
 }
@@ -161,7 +172,7 @@ async function run() {
 async function race() {
   const s = current();
   const [pvs, llm] = await Promise.all([
-    fetch("/run", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({engine:s.engine, base:$("base").value, head:$("head").value})}).then(x=>x.json()),
+    fetch("/run", {method:"POST", headers:{"Content-Type":"application/json"}, body: runBody(s)}).then(x=>x.json()),
     fetch("/judge", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({base:$("base").value, head:$("head").value})}).then(x=>x.json())
   ]);
   const pb = $("cardPvs").querySelector(".body"); pb.className="body";
