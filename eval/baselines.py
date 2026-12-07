@@ -1,22 +1,27 @@
 """
 Baseline comparison for the evaluation writeup: how do the obvious
-alternatives to provensql do on the same 213-pair hand-labeled corpus?
+alternatives to provensql do on the same 213-pair labeled corpus?
 
-The headline claim provensql makes is "an LLM judge will confidently call
-non-equivalent SQL equivalent." This script turns that from rhetoric into a
-measured number by running three baselines and reporting, for each, the one
-metric that matters: false-EQUIVALENT count (said EQUIVALENT when the human
-label was DIFFERENT or SCHEMA_CHANGE) -- against provensql's 0.
+The reference labels were produced by LLM labeling agents
+(mining/chunk_for_agents.py), not by hand, and are themselves imperfect:
+provensql exposes three of them as wrong with evidence. Treat them as
+reference labels, not ground truth.
+
+For each baseline this reports agreement with the labels and the
+false-EQUIVALENT count (said EQUIVALENT when the reference label was
+DIFFERENT or SCHEMA_CHANGE). A false EQUIVALENT against an LLM-made label
+is a disagreement to inspect, not a proven error.
 
   1. string_equal      -- trivial: identical text after strip()
   2. sqlglot_normalized -- parse+normalize both, compare canonical strings
                            (a proxy for a formatter/linter-based check)
-  3. llm_judge         -- ask Claude "are these equivalent?" (needs an API
+  3. llm_judge         -- ask an LLM "are these equivalent?" (needs an API
                            key + billed calls; skipped if unavailable)
 
-Running the same judge across two providers (Anthropic + OpenAI) is stronger
-evidence than either alone: it shows the false-EQUIVALENT failure is a
-property of LLM judging in general, not one vendor's model.
+Running the same judge across providers (Anthropic, OpenAI, Gemini) shows
+whether a disagreement is specific to one vendor's model. On the pairs
+provensql decides, the recorded gpt-5 and claude-opus-5 runs agree with it;
+this comparison does not show provensql out-judging an LLM.
 
 Run:
   python eval/baselines.py --no-llm                       # free baselines only
