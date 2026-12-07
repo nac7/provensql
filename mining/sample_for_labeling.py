@@ -1,5 +1,9 @@
 """
-provensql mining harness -- Stage C: stratified sample for hand-labeling.
+provensql mining harness -- Stage C: stratified sample for labeling.
+
+NOTE: this was written for manual annotation, but the 213 labels actually in
+use were produced by LLM labeling agents (see chunk_for_agents.py), not by
+hand. They are reference labels, not verified ground truth (docs/evaluation.md).
 
 Takes the classified.jsonl (output of classify_pairs.py) and pulls a
 stratified sample across buckets so the ~150-200 hand-labeled pairs cover

@@ -1,10 +1,10 @@
 """
 Run the current provensql pipeline across the ENTIRE mined corpus (not just
-the hand-labeled 213-pair sample) to answer one question with evidence:
+the 213-pair labeled sample) to answer one question with evidence:
 do Stage 3's capabilities actually fire more broadly than the small sample
 showed, or is the low coverage a real ceiling?
 
-No hand labels for most of these pairs, so this does NOT compute precision
+No labels for most of these pairs, so this does NOT compute precision
 against ground truth. What it CAN establish soundly:
   - overall + per-bucket verdict distribution at full corpus scale
   - which stage produced each EQUIVALENT/DIFFERENT (by reason string), so

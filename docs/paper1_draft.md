@@ -1,10 +1,22 @@
-# provensql: Sound, Catalog-Aware Detection of Behavior-Changing SQL Edits — and Why LLMs Can't Be Trusted To Do It
+# provensql: Sound, Catalog-Aware Detection of Behavior-Changing SQL Edits
 
 **Nachiket Lele**, Independent Researcher · ORCID [0009-0000-7932-0952](https://orcid.org/0009-0000-7932-0952)
 
-**Preprint, August 2026.** DOI: [10.5281/zenodo.21853966](https://doi.org/10.5281/zenodo.21853966).
+**Preprint, version 3, December 2026.** DOI: [10.5281/zenodo.21853966](https://doi.org/10.5281/zenodo.21853966).
 All numbers below are reproducible from the harness in `mining/` and `eval/`;
 see §9.
+
+> **Correction notice (version 3).** Earlier versions described the 213-pair
+> evaluation sample as hand-labeled and reported that an LLM judge (gpt-5)
+> made 2 false `EQUIVALENT` calls against provensql's 0. Both statements were
+> inaccurate. The labels were produced by LLM labeling agents and were not
+> verified by a human; three of them are wrong. The two pairs behind the gpt-5
+> count are pairs on which provensql abstains, so that count rests on the
+> labels alone, and on every pair provensql decides, the LLM judges agree with
+> it. This version corrects the abstract and §§1, 2, 5, 6 and 9, drops the title's subtitle ("and
+> Why LLMs Can't Be Trusted To Do It"), and fixes an author name in reference
+> [2]. The tool, the mutation study, and the other results are unchanged.
+> Details: "Changes in this version" at the end.
 
 ---
 
@@ -13,22 +25,24 @@ see §9.
 Data engineers change production SQL constantly, and the reviewer's question is
 always the same: *does this edit change the result?* Getting it wrong in one
 direction — approving an edit that silently alters output — turns a review into
-a regression. That failure mode is exactly what the two available options make
-easy: manual inspection misses NULL- and join-semantics corner cases, and Large
-Language Models, now widely used as ad-hoc equivalence oracles, confidently
-declare non-equivalent queries "the same." We present **provensql**, an
-open-source tool that decides SQL edit-safety *soundly*: it returns
-`EQUIVALENT` only with a proof, `DIFFERENT` only with a concrete database
-instance on which the queries diverge, and otherwise abstains (`UNKNOWN`) rather
-than guess. Soundness — never a false `EQUIVALENT` — is enforced structurally
-and defended at runtime by a cross-engine backstop that downgrades any proof its
-counterexample search can refute. On 213 hand-labeled real-world edits provensql
-makes **zero** false `EQUIVALENT` claims; across 511 adversarial
-equivalence-breaking mutations it again makes zero, giving a Clopper–Pearson 95%
-upper bound of **0.58%** on its false-`EQUIVALENT` rate. A state-of-the-art LLM
-judge (OpenAI gpt-5) on the same 213 edits reaches 85.9% accuracy but emits
-**2 false `EQUIVALENT`s** — the precise error provensql is built to preclude. We
-also characterize, honestly, where provensql does *not* apply: on the standard
+a regression. Manual inspection misses NULL- and join-semantics corner cases,
+and Large Language Models, now widely used as ad-hoc equivalence oracles,
+return a verdict that a reviewer has no way to check. We present
+**provensql**, an open-source tool that decides SQL edit-safety *soundly*: it
+returns `EQUIVALENT` only with a proof, `DIFFERENT` only with a concrete
+database instance on which the queries diverge, and otherwise abstains
+(`UNKNOWN`) rather than guess. Soundness — never a false `EQUIVALENT` under
+the semantics it states — is enforced structurally and defended at runtime by
+a cross-engine backstop that downgrades any proof its counterexample search can
+refute. Across 511 equivalence-breaking mutations of real queries provensql
+certifies **none** as equivalent, a Clopper–Pearson 95% upper bound of
+**0.58%** on its false-`EQUIVALENT` rate on that distribution. On a 213-pair
+sample of real edits it decides 10.8%; its verdicts there agree with
+LLM-generated reference labels on 20 of 23, and on the other three it shows,
+with checkable evidence, that the labels are wrong. LLM judges (OpenAI gpt-5,
+Anthropic claude-opus-5) cover far more of the sample and agree with provensql
+wherever it decides: the difference this paper documents is evidence, not
+accuracy. We also characterize, honestly, where provensql does *not* apply: on the standard
 Calcite/Cosette equivalence benchmarks it proves ~0.4%, because those sets
 target aggregation and subquery rewrites outside its constraint-aware
 conjunctive fragment. That negative result delineates the tool's niche —
@@ -46,17 +60,17 @@ which, and the cost of the two mistakes is asymmetric. Flagging a safe edit as
 risky wastes time; **approving an unsafe edit as safe ships a silent data
 regression** that surfaces days later in a dashboard or a downstream model.
 
-Two things answer this question today, and both fail in the expensive
-direction:
+Two things answer this question today, and neither gives the reviewer
+something to check:
 
 - **Manual review** relies on a human tracking three-valued NULL logic, bag vs.
   set semantics, and outer-join row multiplicities in their head. These are
   exactly the cases people get wrong.
 - **LLM judges.** Asking a capable model "are these two queries equivalent?" is
-  now common practice. As we show (§5.4), a state-of-the-art model is *good* —
-  and still wrong in the one direction that matters, declaring behavior changes
-  equivalent. An oracle that occasionally launders a regression as safe is worse
-  than no oracle, because it is trusted.
+  now common practice, and current models are good at it (§5.4). But the answer
+  is a label. When it is wrong in the expensive direction — calling a behavior
+  change equivalent — nothing in the answer reveals that, and a reviewer who
+  trusts it ships the regression.
 
 There is a rich literature on *proving* SQL equivalence — Cosette/HoTTSQL [1],
 EQUITAS [2], SPES [3], WeTune [4] — but it targets the query-*optimization*
@@ -87,14 +101,15 @@ pattern:
    counterexample engine must never contradict" is promoted from a test to a
    shipped runtime check, so a bug in our own prover degrades coverage, never
    soundness (§4.5). We are not aware of a prior sound checker that ships this.
-5. **A safety comparison against LLM judges** — the oracle practitioners
-   actually use — showing a state-of-the-art model attains high accuracy yet
-   still emits false `EQUIVALENT`s, the error class provensql precludes (§5.4).
-   This comparison is absent from the prover literature.
-6. **An adversarial, honest evaluation** — hand-labeled corpus, coverage
-   ceiling, mutation testing with a statistical soundness bound, and a negative
-   benchmark-scope result — including reporting the recall we *lost* to remove
-   an unsound dependency (§5).
+5. **A comparison with LLM judges** — the oracle practitioners actually use —
+   on the same real edits (§5.4). Two current models agree with provensql on
+   every pair it decides and cover far more pairs; we report this plainly and
+   locate provensql's value in checkable evidence rather than accuracy.
+6. **An adversarial, honest evaluation** — a labeled real-world sample (with
+   the labels' provenance and errors reported), coverage ceiling, mutation
+   testing with a statistical soundness bound, and a negative benchmark-scope
+   result — including reporting the recall we *lost* to remove an unsound
+   dependency (§5).
 
 ## 2. A motivating example
 
@@ -107,8 +122,8 @@ SELECT COUNT(dept) AS c FROM emp
 SELECT COUNT(*)    AS c FROM emp
 ```
 
-An LLM judge, and many humans, will call these equivalent — "it's just counting
-rows." They are not: `COUNT(dept)` skips rows where `dept` is `NULL`, while
+It is tempting to read these as equivalent — "it's just counting rows." They
+are not: `COUNT(dept)` skips rows where `dept` is `NULL`, while
 `COUNT(*)` counts them. provensql's counterexample search constructs an `emp`
 instance containing a `NULL`-`dept` row and returns `DIFFERENT`, reporting the
 exact instance — base returns `4`, head returns `5` — as a replayable witness.
@@ -243,7 +258,8 @@ contradiction.)
 No single experiment answers every question, so we use several, each attacking
 a different threat:
 
-- **Hand-labeled corpus** — precision and soundness against human ground truth.
+- **Labeled real-world sample** — agreement with reference labels, and what
+  the disagreements reveal.
 - **Full corpus** — where the coverage ceiling actually is.
 - **Mutation testing** — recall on the targeted rewrite classes, and
   adversarial soundness, with a statistical bound.
@@ -257,21 +273,34 @@ a different threat:
 The corpus is 1,242 real `(before, after)` pairs mined from the commit history
 of `mozilla/bigquery-etl`, `GoogleCloudPlatform/bigquery-utils`, and
 `dbt-labs/jaffle-shop-classic` — every commit touching a `.sql` file. A
-213-pair stratified sample was hand-labeled independently of the tool. A corpus
-finding in its own right: **76% of real SQL edits are semantically
-consequential** (`DIFFERENT`/`SCHEMA_CHANGE`), and in the sample every touched
-`WHERE`/`HAVING` predicate changed behavior — query edits are rarely "just
-refactors."
+213-pair stratified sample was labeled `EQUIVALENT` / `DIFFERENT` /
+`SCHEMA_CHANGE` / `UNKNOWN` by LLM labeling agents working in seven parallel
+batches. These are **reference labels, not verified ground truth**: no human
+checked them, and §5.2 shows three are wrong. According to the labels, about
+76% of the sampled edits are semantically consequential
+(`DIFFERENT`/`SCHEMA_CHANGE`) — query edits are rarely "just refactors."
 
-### 5.2 Real corpus: precision and the coverage ceiling
+### 5.2 Real corpus: agreement with the labels, and the coverage ceiling
 
-On the 213 hand-labeled pairs:
+On the 213 labeled pairs:
 
 | Metric | Value |
 |---|---|
-| Coverage (definitive verdict) | 10.8% |
-| **False `EQUIVALENT`** | **0** |
-| Precision on decided cases | 87.0% |
+| Coverage (definitive verdict) | 10.8% (23 of 213) |
+| `EQUIVALENT` verdicts that contradict a label | **0** (all 3 match) |
+| Agreement with the labels on decided pairs | 87.0% (20 of 23) |
+
+The three disagreements are label errors. On two pairs the labels say
+`EQUIVALENT` and provensql returns `DIFFERENT` with a witness instance,
+executed in DuckDB, on which the queries return different results. Both edits
+make an output column read from a differently-named source column
+(`tap_new_downloads AS new_downloads` replacing `new_downloads`); the labeler
+reasoned from the intent of an upstream rename, but by the labels' own
+definition — the same result on every database instance — the queries differ.
+On the third, the label says `DIFFERENT` and provensql says `SCHEMA_CHANGE`,
+because the output columns changed. On this sample, then, provensql's verdicts
+are not only consistent with the labels but checkable where the labels are
+not.
 
 Running the full 1,242-pair corpus gives 10.1% coverage — nearly identical, so
 sample size is not the bottleneck. The ceiling is **corpus composition**: ~46%+
@@ -312,24 +341,32 @@ the ceiling only tightens as the corpus grows.
 
 ### 5.4 Baselines, including an LLM judge
 
-Scored on the same 213 pairs, reporting the metric that matters —
-false-`EQUIVALENT` count:
+Scored on the same 213 pairs against the reference labels of §5.1:
 
-| Baseline | Accuracy | False `EQUIVALENT` |
-|---|---|---|
-| String equality | 40.8% | 0 (vacuous) |
-| `sqlglot`-normalized compare | 40.8% | 0 (vacuous) |
-| LLM judge (OpenAI gpt-5) | 85.9% | **2** |
-| **provensql** | — | **0** |
+| Method | Coverage | Agreement with labels | `EQUIVALENT` on a pair labeled non-equivalent |
+|---|---|---|---|
+| String equality | 100% | 40.8% | 0 (never says `EQUIVALENT`) |
+| `sqlglot`-normalized compare | 100% | 40.8% | 0 (never says `EQUIVALENT`) |
+| LLM judge (OpenAI gpt-5) | 98.1% | about 86% | 2 of its 30 `EQUIVALENT` calls |
+| LLM judge (Anthropic claude-opus-5) | — | about 88% | 1 |
+| **provensql** | 10.8% | 87.0% of decided (20/23) | 0 of its 3 `EQUIVALENT` calls |
 
-The two trivial baselines score zero only because they never claim equivalence
-at all — soundness by refusing to play. The LLM judge is the informative case:
-gpt-5 is genuinely good (85.9% exact-match accuracy, 98.1% coverage) and claims
-equivalence liberally (30 of 213) — but 2 of those claims are on pairs the human
-labeled `DIFFERENT`/`SCHEMA_CHANGE`. That is the one error class provensql is
-built to preclude. The point is not that provensql is more cautious — the
-trivial baselines are trivially cautious — it is that provensql claims
-equivalence on real cases *and* is never wrong when it does.
+The trivial baselines' zeros are vacuous: they never claim equivalence. The
+LLM judges are the informative comparison, and three observations constrain
+what it shows. First, the judges' "false `EQUIVALENT`" counts involve two
+distinct pairs (claude-opus-5's one is among gpt-5's two), and provensql
+abstains on both — one uses an unsupported statement type, the other a window
+function — so nothing independent confirms that the judges were wrong there;
+the counts rest on the unverified labels. Second, on the 23 pairs provensql
+decides, both judges agree with provensql on every pair, including the three
+where the labels are wrong. Third, the judges cover nearly the whole sample
+where provensql covers a tenth of it. This sample therefore does **not** show
+provensql out-judging an LLM. What separates them is the form of the answer:
+a judge returns a label, while provensql returns a proof that states its
+assumptions, a database instance a reviewer can replay, or a reason for
+abstaining. provensql's no-false-`EQUIVALENT` property is measured where ground
+truth is known by construction — the mutation study of §5.3 — not on these
+labels. (Accuracy figures for the judges vary by about a point between runs.)
 
 ### 5.5 What the harness caught (and the honest negatives)
 
@@ -385,17 +422,18 @@ counterexamples (VeriEQL, Polygon [7]), first-class integrity constraints
 (QED, VeriEQL), and three-valued NULL logic (EQUITAS onward) are all prior
 art. On the standard academic benchmarks provensql is deliberately far behind
 these systems, because it targets a narrower fragment (§5.6). What is new here
-is not an algorithm but (i) an *empirical safety comparison against LLM
-judges*, the oracle practitioners actually reach for, which the prover
-literature does not study; (ii) a *change-review tool* built around actionable
+is not an algorithm but (i) a *comparison with LLM judges* on real edits, the
+oracle practitioners actually reach for, reported with its negative finding
+(the judges agree with provensql wherever it decides); (ii) a *change-review tool* built around actionable
 verdicts (printed assumptions, replayable witnesses) rather than optimizer
 integration; and (iii) an engineering pattern — the runtime cross-engine
 backstop (§4.5) — that makes a bug in the prover itself fail safe. The
 contribution is a tool and a study, not a new decision procedure.
 
 **LLMs as judges.** Using LLMs to assess semantic equivalence is increasingly
-common; our §5.4 result quantifies why it is unsafe as a gate — high accuracy,
-nonzero false `EQUIVALENT`.
+common. Our §5.4 comparison finds current models accurate on real edits; the
+gap provensql fills is not accuracy but verifiability — a proof or witness a
+reviewer can check, and an explicit abstention instead of a guess.
 
 **Bounded/testing approaches.** Query-fuzzing and differential-testing systems
 find divergences by execution; provensql's Stage 4 is in this tradition, but
@@ -445,11 +483,11 @@ with a reason — and compare each to an LLM judge's answer live.
 
 ```
 pip install -e ".[dev]"
-python -m pytest tests/ -q                       # 56 tests (unit + fuzz + backstop)
-python eval/run_eval.py --catalog mining/output/udf_catalog.yml   # hand-labeled
+python -m pytest tests/ -q                       # unit + fuzz + backstop
+python eval/run_eval.py --catalog mining/output/udf_catalog.yml   # labeled sample
 python mining/full_corpus_eval.py                # coverage ceiling
 python mining/mutation_eval.py                   # recall + soundness bound
-python eval/baselines.py --openai-model gpt-5    # baselines (billed)
+python eval/baselines.py --openai-model gpt-5    # baselines (billed; also --anthropic-model)
 python eval/benchmark_triage.py eval/benchmarks/spes_calcite_tests.json  # scope
 ```
 
@@ -460,13 +498,37 @@ The tool is open-source (Apache-2.0) at `github.com/nac7/provensql` and on PyPI
 (`pip install provensql`). The evaluated release is archived at Zenodo,
 DOI 10.5281/zenodo.21853826.
 
+## Changes in this version
+
+**Version 3 (December 2026)** corrects the following. No tool behavior or
+mutation-study result changed.
+
+- **Label provenance.** Versions 1–2 called the 213-pair sample
+  "hand-labeled" and its labels "human ground truth." The labels were produced
+  by LLM labeling agents and not verified by a human. §5.1 now says so, and
+  §5.2 reports the three labels that provensql's verdicts show to be wrong.
+- **The LLM-judge comparison (§5.4).** Versions 1–2 reported "gpt-5: 2 false
+  `EQUIVALENT` vs provensql: 0" as evidence that LLM judges are unsafe. The two
+  pairs are ones provensql abstains on, so the count rested on the unverified
+  labels; and on the 23 pairs provensql decides, gpt-5 and claude-opus-5 agree
+  with it on all 23. §5.4 now reports this, and the abstract, §1, §2 and §6
+  no longer claim provensql is more reliable than an LLM judge. The previously
+  reported gpt-5 accuracy (85.9%) is given as "about 86%", since repeated runs
+  differ by about a point.
+- **Title.** The subtitle "and Why LLMs Can't Be Trusted To Do It" is removed.
+- **Real-corpus table (§5.2).** "False `EQUIVALENT`: 0" and "Precision 87.0%"
+  are restated as what they measure: none of provensql's 3 `EQUIVALENT`
+  verdicts contradicts a label, and its verdicts agree with the labels on 20
+  of the 23 pairs it decides.
+- **Reference [2].** The fifth author of EQUITAS is Dong Xu.
+
 ## References
 
 - [1] Shumo Chu, Konstantin Weitz, Alvin Cheung, Dan Suciu. *HoTTSQL: Proving
   Query Rewrites with Univalent SQL Semantics.* PLDI 2017. (See also Shumo Chu,
   Chenglong Wang, Konstantin Weitz, Alvin Cheung. *Cosette: An Automated Prover
   for SQL.* CIDR 2017.)
-- [2] Qi Zhou, Joy Arulraj, Shamkant Navathe, William Harris, Danfeng Zhang.
+- [2] Qi Zhou, Joy Arulraj, Shamkant Navathe, William Harris, Dong Xu.
   *Automated Verification of Query Equivalence Using Satisfiability Modulo
   Theories* (EQUITAS). PVLDB 12(11):1276–1288, 2019.
 - [3] Qi Zhou, Joy Arulraj, Shamkant B. Navathe, William Harris, Jinpeng Wu.

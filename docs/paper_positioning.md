@@ -22,7 +22,9 @@ both.
 # Paper 1 (SE / tools + demo)
 
 **Working title:** *provensql: Sound, Catalog-Aware Detection of
-Behavior-Changing SQL Edits — and Why LLMs Can't Be Trusted To Do It*
+Behavior-Changing SQL Edits* (the earlier subtitle "— and Why LLMs Can't Be
+Trusted To Do It" is dropped: the data does not support it; see the LLM-judges
+bullet below).
 
 ## Problem
 
@@ -55,7 +57,8 @@ launders a regression as reviewed.
    `EQUIVALENT` that Stage 4 can refute fails safe to `UNKNOWN`. An
    encoder/solver bug degrades coverage, never soundness. (Novel as an
    engineering contribution; no prior sound-checker paper ships this.)
-5. **An honest, adversarial evaluation methodology** — hand-labeled corpus,
+5. **An honest, adversarial evaluation methodology** — an LLM-agent-labeled
+   reference sample (labels unverified; three shown wrong by provensql),
    full-corpus coverage ceiling, mutation testing with a Clopper-Pearson
    soundness bound, differential encoder validation, and an LLM baseline —
    including reported *negative* results (coverage ceiling; recall lost by
@@ -78,16 +81,20 @@ Two camps, and provensql sits deliberately between them:
     returns `DIFFERENT` on 9/232 and names the missing constraint via its
     witness — a diagnostic those provers, which assume the schema's keys,
     don't surface.
-- **LLM judges (the incumbent in practice).** Timely and damning: gpt-5
-  reaches 85.9% accuracy and 98.1% coverage on real edits, yet emits **2 false
-  `EQUIVALENT`** (of 30 equivalence claims) vs provensql's **0** — exactly the
-  error class that makes an LLM unusable as a safety gate. This is the headline
-  comparison.
+- **LLM judges (the incumbent in practice).** CORRECTED 2026-12-07 — do not
+  use the old "gpt-5: 2 false `EQUIVALENT` vs provensql: 0" headline. gpt-5
+  agrees with the reference labels about 86% of the time at 98% coverage; its
+  2 `EQUIVALENT`-on-non-equivalent-label pairs are both provensql `UNKNOWN`, so
+  they rest on unverified labels alone; and on the 23 pairs provensql decides,
+  gpt-5 and claude-opus-5 agree with provensql 23/23. The defensible framing is
+  **evidence vs. labels**: a judge returns a verdict, provensql returns a proof
+  with assumptions or a replayable counterexample — not "provensql is more
+  accurate."
 
 ## Evaluation (already run; fragment-matched)
 
-- **Real corpus:** 213 hand-labeled + 1,242 full-corpus pairs from
-  bigquery-etl. Finding: 76% of real edits are consequential; coverage ceiling
+- **Real corpus:** 213 LLM-agent-labeled + 1,242 full-corpus pairs from
+  bigquery-etl. Finding (per those labels): ~76% of edits are consequential; coverage ceiling
   (~10%) is corpus composition, not proof power.
 - **Mutation eval = the fragment-matched capability benchmark.** By
   construction it exercises exactly provensql's rewrite classes; recall on the
@@ -95,8 +102,8 @@ Two camps, and provensql sits deliberately between them:
   `EQUIVALENT` across 511 breaking mutations (Clopper-Pearson 95% upper bound
   ≤ 0.58%). **This replaces the ill-fitting Calcite comparison for the
   capability claim.**
-- **Baselines:** string / sqlglot (vacuously sound) and the gpt-5 judge (2
-  false `EQUIVALENT`).
+- **Baselines:** string / sqlglot (vacuously sound) and LLM judges (gpt-5,
+  claude-opus-5), read as described above — no accuracy win is claimed.
 
 ## Scope & limitations (stated up front, honestly)
 

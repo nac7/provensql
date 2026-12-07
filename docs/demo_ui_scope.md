@@ -28,7 +28,7 @@ A booth visitor will paste/click far more readily on a web page than in a termin
 1. **Prove & disprove** — scenarios: join reorder (EQUIVALENT), predicate touch (UNKNOWN), extra column (SCHEMA_CHANGE), an executable DIFFERENT with witness. Nothing extra; core panel covers it.
 2. **Turn on precision** — the types toggle flips the catalog to `DOUBLE`; re-run shows DIFFERENT with a Float32 witness. Show the witness values and (nice-to-have) the two computed results side by side so the divergence is concrete.
 3. **Catch a real optimizer bug** — canned CALCITE-7145 pair + the Spark reassociation pair; verdict panel shows the error-axis divergence / the re-derived guard. Add a one-line caption tying it to the real JIRA/commit.
-4. **Beat the LLM** — the gpt-5 finding pair (from Paper 1); `/judge` returns the cached wrong-EQUIVALENT while provensql refuses/disproves. The disagreement highlight is the payoff.
+4. **Verdict vs evidence** — the same pair to provensql and an LLM judge. `/judge` replays only verdicts recorded from real calls by `demo/record_llm.py` (never hand-written; the earlier hand-typed cache was removed 2026-12-07). Claim no particular LLM outcome: the payoff is that provensql's side carries checkable evidence.
 
 ## Offline strategy (critical for a booth)
 - **Bundle all scenarios** as static data (`demo/scenarios.json`) — no network to load examples.

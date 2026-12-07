@@ -26,9 +26,10 @@ audience (data/PL engineers) who'd otherwise trust it.
 **Body:**
 
 > I kept seeing SQL edits reviewed by eyeballing or by asking an LLM "are these
-> equivalent?" — and LLMs confidently say "yes" to changes that alter results
-> (COUNT(col)→COUNT(*), LEFT JOIN→JOIN on a nullable key, a flipped CASE). That
-> false "equivalent" silently ships a data regression.
+> equivalent?" The LLM is often right, but its answer is a label you have to
+> trust: nothing in it lets a reviewer check the claim. And the expensive
+> mistake — calling a result-changing edit (COUNT(col)→COUNT(*), LEFT JOIN→JOIN
+> on a nullable key) "equivalent" — silently ships a data regression.
 >
 > provensql decides it soundly instead. It returns EQUIVALENT only with a proof
 > (canonical-form or an SMT proof under 3-valued NULL logic), DIFFERENT only
@@ -37,9 +38,13 @@ audience (data/PL engineers) who'd otherwise trust it.
 > EQUIVALENT" is enforced structurally and re-checked at runtime by a
 > cross-engine backstop.
 >
-> On 213 real edits mined from bigquery-etl it makes 0 false EQUIVALENT; across
-> 511 adversarial mutations, still 0 (Clopper–Pearson 95% upper bound 0.58%).
-> A gpt-5 judge on the same edits: 85.9% accurate but 2 false EQUIVALENT.
+> Across 511 equivalence-breaking mutations of real queries it certified none
+> as equivalent (Clopper–Pearson 95% upper bound 0.58%). On 213 real edits
+> mined from bigquery-etl it decides only 10.8% — and where it does decide,
+> its verdicts are checkable: it caught three wrong reference labels with
+> evidence. A gpt-5 judge covers far more of those edits and, where provensql
+> decides, agrees with it; the difference is that provensql's answer comes with
+> a proof or a replayable counterexample.
 >
 > It's deliberately scoped to a constraint-aware conjunctive fragment (no
 > aggregation algebra, no subquery unnesting yet), and it says so — on the
@@ -69,7 +74,9 @@ audience (data/PL engineers) who'd otherwise trust it.
 ## Tone guardrails
 
 - Never claim it "verifies any SQL" — name the fragment.
-- The headline is *soundness + witnesses vs. a confident LLM*, not "better than
+- The headline is *soundness + checkable witnesses vs. a bare verdict*. Do not
+  claim provensql is more accurate than an LLM judge — on our data the judges
+  agree with it wherever it decides (docs/evaluation.md). Nor "better than
   academic provers" (it isn't, on their turf — say so; see docs/benchmark_scope.md).
 - Invite the failure mode: ask people to try to make it emit a false
   EQUIVALENT. Confidence in the guarantee is the whole pitch.

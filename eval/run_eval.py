@@ -1,9 +1,11 @@
 """
-Score provensql's compare() against the 213-pair hand-labeled ground truth
-(mining/output/labeled.jsonl).
+Score provensql's compare() against the 213-pair reference labels
+(mining/output/labeled.jsonl). The labels were produced by LLM labeling agents
+(mining/chunk_for_agents.py), not verified by a human, and some are wrong --
+see docs/evaluation.md. The field is still named "human_label" for history.
 
 The number that matters most is soundness: how many times did the tool say
-EQUIVALENT when a human said DIFFERENT or SCHEMA_CHANGE? That number must
+EQUIVALENT when the label says DIFFERENT or SCHEMA_CHANGE? That number must
 be zero, forever -- see provensql/verdict.py for why. Coverage (how often
 the tool reaches a definitive verdict at all) is expected to be low in M1,
 since Stage 3 (proof) and Stage 4 (counterexample search) aren't built yet;
