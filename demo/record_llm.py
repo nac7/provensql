@@ -8,8 +8,12 @@ with the model id and the UTC time it was recorded. Never hand-edit the cache.
   python demo/record_llm.py --openai-model gpt-5          # needs OPENAI_API_KEY
   python demo/record_llm.py --anthropic-model <model-id>  # needs ANTHROPIC_API_KEY
 
-Each call records one verdict per scenario marked "judge": true. Re-running
-overwrites the entries for that model.
+Each run asks the model once per distinct SQL pair among scenarios marked
+"judge": true and stores the answer under that pair and model, so verdicts
+from several models sit side by side. Re-running a model overwrites only that
+model's entries.
+
+Cache layout: {"<base>||<head>": {"<model>": {"verdict", "recorded_at", "note"}}}
 """
 import argparse
 import json
@@ -39,17 +43,24 @@ def main():
 
     scenarios = json.loads((HERE / "scenarios.json").read_text(encoding="utf-8"))
     cache = json.loads(CACHE.read_text(encoding="utf-8")) if CACHE.exists() else {}
+    # Older single-model layout {pair: {"verdict", "model", ...}}: nest it by model.
+    for key, entry in list(cache.items()):
+        if "model" in entry and "verdict" in entry:
+            m = entry.pop("model")
+            cache[key] = {m: entry}
 
+    asked = set()
     for s in scenarios:
-        if not s.get("judge"):
+        key = f"{s['base']}||{s['head']}"
+        if not s.get("judge") or key in asked:
             continue
+        asked.add(key)
         verdict = judge(s["base"], s["head"])
         if verdict.startswith("ERROR:"):
             print(f"{s['id']}: {verdict} -- not recorded", file=sys.stderr)
             continue
-        cache[f"{s['base']}||{s['head']}"] = {
+        cache.setdefault(key, {})[model] = {
             "verdict": verdict,
-            "model": model,
             "recorded_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"),
             "note": "Recorded response, replayed offline (demo/record_llm.py).",
         }

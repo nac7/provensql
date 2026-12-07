@@ -54,6 +54,7 @@
   .card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px 18px}
   .card .who{font-family:var(--mono);font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:10px}
   .card.disagree{border-color:var(--bad)}
+  .judgment{margin-bottom:10px}
   .note{color:var(--soft);font-size:14px;margin-top:10px}
   .hidden{display:none}
   .foot{color:var(--muted);font-size:12px;font-family:var(--mono);padding:0 28px 28px}
@@ -91,7 +92,7 @@
     <button class="ghost" id="race">Run both</button>
     <div class="cards" style="margin-top:14px">
       <div class="card" id="cardPvs"><div class="who">provensql</div><div class="body placeholder">—</div></div>
-      <div class="card" id="cardLlm"><div class="who">LLM judge</div><div class="body placeholder">—</div></div>
+      <div class="card" id="cardLlm"><div class="who">LLM judges (recorded)</div><div class="body placeholder">—</div></div>
     </div>
   </div>
 
@@ -111,11 +112,13 @@ async function load() {
     sel.querySelector(`optgroup[label="${s.act}"]`).appendChild(o);
   }
   sel.addEventListener("change", () => select(sel.value));
-  // Deep link: ?s=<scenario id>&run=1 jumps to an act (booth shortcuts, figures).
+  // Deep link: ?s=<scenario id>&run=1 jumps to an act and runs it (booth
+  // shortcuts, figures); &run=race also runs Act 4's side-by-side panel.
   const q = new URLSearchParams(location.search);
   const start = SCENARIOS.some(s => s.id === q.get("s")) ? q.get("s") : SCENARIOS[0].id;
   select(start);
   if (q.get("run") === "1") run();
+  if (q.get("run") === "race") race();
 }
 
 function current() { return SCENARIOS.find(s => s.id === $("scenario").value); }
@@ -178,11 +181,16 @@ async function race() {
   const pb = $("cardPvs").querySelector(".body"); pb.className="body";
   pb.innerHTML = `<span class="chip ${pvs.kind}">${esc(pvs.verdict)}</span>${pvs.reason?`<p class="note">${esc(pvs.reason)}</p>`:""}`;
   const lb = $("cardLlm").querySelector(".body"); lb.className="body";
-  const lkind = pvs.verdict.startsWith("EQUIVALENT") ? "good" : "bad"; // color the LLM by whether it matches truth
-  const truthGood = pvs.kind === "good";
-  const llmGood = (llm.verdict||"").startsWith("EQUIVALENT");
-  lb.innerHTML = `<span class="chip ${llmGood?'good':'bad'}">${esc(llm.verdict||"?")}</span>${llm.note?`<p class="note">${esc(llm.note)}</p>`:""}<p class="note">— ${esc(llm.model||"")}</p>`;
-  const disagree = llmGood !== truthGood;
+  // Chips use the same verdict colors as provensql's. A card is marked as
+  // disagreeing only when provensql decided and the equivalence call differs.
+  const kindOf = v => v.startsWith("EQUIVALENT") ? "good" : (v === "UNKNOWN" ? "unknown" : "bad");
+  const pvsDecided = pvs.kind !== "unknown";
+  const js = llm.judgments || [];
+  lb.innerHTML = js.length
+    ? js.map(j => `<div class="judgment"><span class="chip ${kindOf(j.verdict||"")}">${esc(j.verdict||"?")}</span><p class="note">${esc(j.model)} · recorded ${esc(j.recorded_at||"")}</p></div>`).join("")
+      + `<p class="note">${esc(js[0].note||"")}</p>`
+    : `<p class="note">${esc(llm.note||"No recorded judgment.")}</p>`;
+  const disagree = pvsDecided && js.some(j => (kindOf(j.verdict||"") === "good") !== (pvs.kind === "good"));
   $("cardLlm").classList.toggle("disagree", disagree);
   $("cardPvs").classList.toggle("disagree", false);
 }

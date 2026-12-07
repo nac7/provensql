@@ -195,13 +195,12 @@ def judge():
     data = request.get_json(force=True)
     base = (data.get("base") or "").strip()
     head = (data.get("head") or "").strip()
-    cached = LLM_CACHE.get(f"{base}||{head}")
-    if cached:
-        return jsonify({**cached, "source": "cached"})
-    return jsonify({"verdict": "UNKNOWN",
-                    "note": "No recorded judgment for this pair. Record real ones with demo/record_llm.py.",
-                    "model": "n/a", "source": "cached"})
-
+    by_model = LLM_CACHE.get(f"{base}||{head}") or {}
+    judgments = [{"model": m, **e} for m, e in sorted(by_model.items())]
+    if not judgments:
+        return jsonify({"judgments": [], "note": "No recorded judgment for this pair. "
+                        "Record real ones with demo/record_llm.py.", "source": "cached"})
+    return jsonify({"judgments": judgments, "source": "cached"})
 
 if __name__ == "__main__":
     # Single-threaded: the FP seed portfolio sets Z3's process-global seed.
