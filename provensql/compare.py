@@ -34,6 +34,29 @@ CATALOG_ASSUMPTION = (
 )
 
 
+_SHOW_ROWS_MAX_CHARS = 60
+
+
+def _describe_divergence(base_rows, head_rows) -> str:
+    """One line saying how the two results differ on the witness instance.
+
+    Different row counts are the clearest statement. When the counts match,
+    the difference is in the values, so show the rows themselves if short
+    (e.g. COUNT returning [(4,)] vs [(5,)]); otherwise say the contents differ.
+    """
+    nb, nh = len(base_rows), len(head_rows)
+    if nb != nh:
+        return f"base returned {_rows(nb)}, head returned {_rows(nh)}"
+    b, h = repr(base_rows), repr(head_rows)
+    if len(b) <= _SHOW_ROWS_MAX_CHARS and len(h) <= _SHOW_ROWS_MAX_CHARS:
+        return f"base returned {b}, head returned {h}"
+    return f"both returned {_rows(nb)}, with different contents"
+
+
+def _rows(n: int) -> str:
+    return f"{n} row" if n == 1 else f"{n} rows"
+
+
 def _equivalent_backstop(base_canon, head_canon, catalog: Catalog | None) -> Verdict | None:
     """Defense-in-depth for the one error the whole tool forbids: a false
     EQUIVALENT from a bug in Stage 3's SMT encoder or the solver.
@@ -122,8 +145,7 @@ def compare(base_sql: str, head_sql: str, catalog: Catalog | None = None) -> Ver
         assumptions = (CATALOG_ASSUMPTION,) if catalog else (NO_CATALOG_ASSUMPTION,)
         return Verdict.different(
             f"counterexample found (instance '{witness['instance_name']}'): "
-            f"base returned {len(witness['base_result'])} rows, "
-            f"head returned {len(witness['head_result'])} rows",
+            f"{_describe_divergence(witness['base_result'], witness['head_result'])}",
             witness=format_witness(witness),
             assumptions=assumptions,
         )

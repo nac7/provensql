@@ -66,3 +66,18 @@ def test_count_star_vs_count_column_differs_on_nulls():
     )
     assert v.type == VerdictType.DIFFERENT
     assert v.witness
+
+
+def test_different_reason_shows_values_when_row_counts_match():
+    # Both sides return one row, so a row-count message ("1 rows vs 1 rows")
+    # would not say what differs; the reason must show the values instead.
+    v = compare("SELECT COUNT(dept) FROM t", "SELECT COUNT(*) FROM t")
+    assert v.type is VerdictType.DIFFERENT
+    assert "1 row," not in v.reason
+    assert "[(4,)]" in v.reason and "[(5,)]" in v.reason
+
+
+def test_different_reason_keeps_row_counts_when_they_differ():
+    v = compare("SELECT a FROM t WHERE a > 1", "SELECT a FROM t WHERE a >= 1")
+    assert v.type is VerdictType.DIFFERENT
+    assert "base returned 1 row, head returned 2 rows" in v.reason
