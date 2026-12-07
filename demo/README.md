@@ -1,8 +1,9 @@
 # provensql showcase
 
-What a *sound* checker does that an LLM judge can't: prove the safe edits,
-catch the traps with an executable witness, flip its verdict with the declared
-schema, and refuse rather than guess. Every block below is real output from:
+What a sound checker returns that a bare verdict doesn't: evidence. It proves
+the safe edits, catches the traps with an executable witness, flips its verdict
+with the declared schema, and refuses rather than guesses. Every block below is
+real output from:
 
 ```
 python demo/showcase.py          # provensql only
@@ -11,26 +12,28 @@ python demo/showcase.py --llm    # add an OpenAI judge column (needs OPENAI_API_
 
 ## The one-screen summary
 
-| SQL edit | What an LLM judge tends to say | provensql |
+| SQL edit | provensql | Evidence it returns |
 |---|---|---|
-| Reorder `AND` conjuncts | equivalent ✓ | **EQUIVALENT** (proof) |
-| `COALESCE(x,…)` → `CASE` | equivalent ✓ | **EQUIVALENT** (proof) |
-| `COUNT(dept)` → `COUNT(*)` | "equivalent" ✗ | **DIFFERENT** (witness: a `NULL` row) |
-| `a > 1` → `a >= 1` | "equivalent" ✗ | **DIFFERENT** (witness: `a = 1`) |
-| add `DISTINCT` | "equivalent" ✗ | **DIFFERENT** (witness: a duplicate row) |
-| `LEFT JOIN` → `JOIN` (no catalog) | "equivalent" ✗ | **DIFFERENT** (witness: an unmatched order) |
-| `LEFT JOIN` → `JOIN` (+ catalog) | equivalent | **EQUIVALENT** (proof; prints the FK/UNIQUE it used) |
-| window-function change | guesses | **UNKNOWN** (refuses — out of fragment) |
+| Reorder `AND` conjuncts | **EQUIVALENT** | proof, with its assumptions |
+| `COALESCE(x,…)` → `CASE` | **EQUIVALENT** | proof, with its assumptions |
+| `COUNT(dept)` → `COUNT(*)` | **DIFFERENT** | witness: a table with a `NULL` row |
+| `a > 1` → `a >= 1` | **DIFFERENT** | witness: a row with `a = 1` |
+| add `DISTINCT` | **DIFFERENT** | witness: a duplicate row |
+| `LEFT JOIN` → `JOIN` (no catalog) | **DIFFERENT** | witness: an order with no matching customer |
+| `LEFT JOIN` → `JOIN` (+ catalog) | **EQUIVALENT** | proof; prints the FK/`UNIQUE` it used |
+| window-function change | **UNKNOWN** | reason code (out of fragment) |
 
-The safe edits and the traps are indistinguishable to a confident guesser. An
-LLM judge is genuinely good — but on the traps it still says "equivalent," and
-that is the one error that ships a silent regression. Measured on 213 real
-edits, OpenAI `gpt-5` reached 85.9% accuracy yet returned **2 false
-`EQUIVALENT`s**; provensql returned **0**. See [../docs/evaluation.md](../docs/evaluation.md).
+The safe edits and the traps can look alike at a glance. An LLM judge may
+label them correctly — on the real edits we tested, `gpt-5` and
+`claude-opus-5` agreed with provensql on every pair provensql decided — but a
+label is all it returns. provensql returns something you can check: a proof
+that states its assumptions, an instance you can replay in any SQL engine, or
+an explicit refusal. Add `--llm` above to see a judge's answers next to these.
+See [../docs/evaluation.md](../docs/evaluation.md) for coverage and limits.
 
 ## The trap: `COUNT(col)` vs `COUNT(*)`
 
-An LLM (and many humans) call this "just counting rows." It isn't —
+It's easy to read this as "just counting rows." It isn't —
 `COUNT(dept)` skips `NULL`s. provensql manufactures the exact instance that
 breaks it:
 

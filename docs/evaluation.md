@@ -70,26 +70,39 @@ to a shipped runtime guarantee.
 
 No single evaluation answers every question, so provensql uses three.
 
-### 3a. Hand-labeled real-world corpus (precision & soundness vs. ground truth)
+### 3a. Labeled real-world sample (agreement with reference labels)
 
 We mined 1,242 real `(before, after)` SQL pairs from the commit history of
 `mozilla/bigquery-etl`, `GoogleCloudPlatform/bigquery-utils`, and
 `dbt-labs/jaffle-shop-classic` — every commit that modified a `.sql` file.
-A 213-pair stratified sample was hand-labeled `EQUIVALENT` / `DIFFERENT` /
-`SCHEMA_CHANGE` / `UNKNOWN`, independently of the tool's own output.
+A 213-pair stratified sample was labeled `EQUIVALENT` / `DIFFERENT` /
+`SCHEMA_CHANGE` / `UNKNOWN` by LLM labeling agents working in seven parallel
+batches (`mining/chunk_for_agents.py`). **These are reference labels, not
+verified ground truth**: they were not independently checked by a human, and
+on the pairs provensql can decide, three of them are wrong (below).
 
-A finding worth stating on its own: **76% of real SQL edits are
-semantically consequential** (`DIFFERENT` or `SCHEMA_CHANGE`), and in the
-sample every touched `WHERE`/`HAVING` predicate changed behavior — not one
-was cosmetic. Query edits are rarely "just refactors."
+According to these labels, 76% of the sampled edits are semantically
+consequential (`DIFFERENT` or `SCHEMA_CHANGE`) — query edits are rarely
+"just refactors." Treat this as an estimate with the same caveat.
 
 Tool results on those 213 pairs (`python eval/run_eval.py --catalog mining/output/udf_catalog.yml`):
 
 | | |
 |---|---|
-| Coverage (definitive verdict) | 10.8% |
-| **False `EQUIVALENT`** | **0** |
-| Precision on decided cases | 87.0% |
+| Coverage (definitive verdict) | 10.8% (23 of 213) |
+| `EQUIVALENT` verdicts that contradict a label | **0** (all 3 match) |
+| Agreement with the labels on decided pairs | 87.0% (20 of 23) |
+
+The three disagreements are label errors, not tool errors. On two pairs the
+labels say `EQUIVALENT` and provensql says `DIFFERENT` with a witness: a
+database instance, executed in DuckDB, on which the two queries return
+different results. (Both rename an output column's source, e.g.
+`new_downloads` becoming `tap_new_downloads AS new_downloads`; the labeler
+reasoned from the intent of an upstream rename.) On the third, the label says
+`DIFFERENT` and provensql says `SCHEMA_CHANGE`, because the output columns
+changed. So on the decidable slice, provensql's verdicts are checkable and the
+labels are not always right — which is also why the LLM-judge comparison below
+has to be read carefully.
 
 ### 3b. Full corpus (where the coverage ceiling actually is)
 
@@ -151,38 +164,47 @@ the rewrite classes it targets that is *earned by proof, not by an unsound
 normalizer*, and a hard zero — with a quantified bound — on adversarial
 cases.
 
-### The comparison that motivates all of this
+### What an LLM judge does and doesn't give you
 
-Asked whether two queries are equivalent, an LLM will confidently say "yes"
-to classic traps: `LEFT JOIN`→`JOIN` on a nullable key, `COUNT(x)`→`COUNT(*)`,
-`NOT IN` vs `NOT EXISTS` with NULLs, a `CASE` whose branches were flipped
-without accounting for NULL. provensql either proves the divergence with a
-concrete witness or says `UNKNOWN`. It never guesses "equivalent."
+An LLM judge returns a label. It may well be right, but nothing in the answer
+lets a reviewer check it. provensql returns evidence: a proof that prints its
+assumptions, a database instance anyone can replay, or a reason code for
+abstaining. The comparison below is about that difference, not about which
+side is more accurate — on this corpus the LLM judges are accurate.
 
 ### Baselines (`python eval/baselines.py`)
 
-Three obvious alternatives, scored on the same 213 pairs, reporting the one
-metric that matters — false-`EQUIVALENT` count (said equivalent when the
-human label was `DIFFERENT`/`SCHEMA_CHANGE`), against provensql's **0**:
+Scored on the same 213 pairs against the reference labels from §3a:
 
-| Baseline | False `EQUIVALENT` | Note |
-|---|---|---|
-| String equality | 0 | Calls *every* pair `DIFFERENT` (they're real diffs) — never recognizes a true equivalence; accuracy 40.8% |
-| `sqlglot`-normalized string compare | 0 | Same — naive normalization catches none of the 213, so its clean soundness is vacuous |
-| LLM judge (OpenAI `gpt-5`) | **2** | Highest accuracy of any baseline (85.9%) and claims equivalence liberally (30 of 213) — and gets 2 of them wrong |
-| **provensql** | **0** | Claims equivalence on real cases *and* is never wrong when it does |
+| Method | Coverage | Agreement with labels | `EQUIVALENT` on a pair labeled non-equivalent |
+|---|---|---|---|
+| String equality | 100% | 40.8% | 0 (never says `EQUIVALENT`) |
+| `sqlglot`-normalized string compare | 100% | — | 0 (never says `EQUIVALENT` on these pairs) |
+| LLM judge, OpenAI `gpt-5` | 98.1% | about 86% | 2 of its 30 `EQUIVALENT` calls |
+| LLM judge, Anthropic `claude-opus-5` | — | about 88% | 1 |
+| **provensql** | 10.8% | 87.0% of decided (20/23) | 0 of its 3 `EQUIVALENT` calls |
 
-The two trivial baselines score a clean zero only because they never claim
-equivalence at all — their soundness is an artifact of refusing to play, not
-a real result. The LLM judge is the informative comparison: `gpt-5` is
-genuinely good at this task (85.9% exact-match accuracy, 98.1% coverage) and
-*does* claim equivalence liberally — but 2 of its 30 `EQUIVALENT` calls were
-on pairs the human labeled `DIFFERENT`/`SCHEMA_CHANGE`. That is precisely the
-one error class provensql is built to make impossible, and the number that
-separates a proof from a very confident guess. The point isn't that
-provensql is more cautious than an LLM — the trivial baselines are trivially
-cautious too — it's that provensql claims equivalence on real cases *and* is
-never wrong when it does. (Reproduce: `python eval/baselines.py --openai-model gpt-5`.)
+How to read this honestly:
+
+- **The trivial baselines' zeros mean nothing**: they never claim equivalence.
+- **The LLM judges' "false `EQUIVALENT`" counts rest on the labels alone.**
+  They involve two distinct pairs (`claude-opus-5`'s one is among `gpt-5`'s
+  two). On both, provensql answers `UNKNOWN` (the queries use a statement
+  type and a window function outside its fragment), so nothing here
+  independently confirms that the judges were wrong there.
+- **Where provensql decides, the judges agree with it.** On the 23 pairs
+  provensql decides, `gpt-5` and `claude-opus-5` each match provensql's
+  verdict on all 23, including the three pairs where the labels are wrong.
+  This corpus therefore does **not** show provensql out-judging an LLM.
+- **What it does show**: provensql's verdicts can be checked, it caught three
+  label errors with checkable evidence, and its coverage (10.8%) is far below
+  an LLM judge's. Its guarantee — no `EQUIVALENT` without a proof under its
+  stated semantics — is measured by the mutation study in §3c (0 of 511),
+  where ground truth is known by construction rather than by labeling.
+
+(Reproduce: `python eval/baselines.py --openai-model gpt-5` and
+`--anthropic-model claude-opus-5`. Per-pair outputs stay local in
+`eval/output/`; agreement figures vary by about a point between runs.)
 
 ## 4. What the process caught
 
@@ -234,8 +256,8 @@ something real:
 
 ```
 pip install -e ".[dev]"
-python -m pytest tests/ -q                                   # 56 tests (unit + fuzz + cross-validation + backstop)
-python eval/run_eval.py --catalog mining/output/udf_catalog.yml   # hand-labeled
+python -m pytest tests/ -q                                   # unit + fuzz + cross-validation + backstop
+python eval/run_eval.py --catalog mining/output/udf_catalog.yml   # labeled sample
 python mining/full_corpus_eval.py                            # full-corpus ceiling
 python mining/mutation_eval.py                               # recall + soundness bound
 ```

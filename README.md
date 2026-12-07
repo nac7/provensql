@@ -15,7 +15,7 @@ DIFFERENT: counterexample found (instance 'with_null_row'): base returned 4 rows
 
 ## Why
 
-Every team that ships SQL has had the "we changed the query and something broke" incident. `sqlglot` and `sqlfluff` give you a parser and a linter; dbt gives you tests you have to write yourself; an LLM judge will confidently tell you two queries are equivalent when they aren't (see [Evaluation](#evaluation) — this is not hypothetical). Nothing answers the actual question a reviewer has: **will this change the output, for some input the tests didn't cover?**
+Every team that ships SQL has had the "we changed the query and something broke" incident. `sqlglot` and `sqlfluff` give you a parser and a linter; dbt gives you tests you have to write yourself; an LLM judge gives you a verdict but no way to check it. Nothing answers the actual question a reviewer has: **will this change the output, for some input the tests didn't cover?**
 
 provensql answers that question the way a formal tool should: it returns one of four verdicts, and each one means exactly what it says.
 
@@ -107,17 +107,19 @@ provensql is evaluated against real commit history, not hand-picked examples. Th
 
 1. Mined 1,242 real `(before, after)` SQL pairs from commits that modified a `.sql` file across `mozilla/bigquery-etl`, `GoogleCloudPlatform/bigquery-utils`, and `dbt-labs/jaffle-shop-classic`.
 2. Auto-bucketed each pair by AST diff, then drew a 213-pair stratified sample.
-3. Hand-labeled all 213 pairs (`EQUIVALENT` / `DIFFERENT` / `SCHEMA_CHANGE` / `UNKNOWN`) — independently, without seeing provensql's own verdict.
+3. Labeled all 213 pairs (`EQUIVALENT` / `DIFFERENT` / `SCHEMA_CHANGE` / `UNKNOWN`) with LLM labeling agents in seven parallel batches (`mining/chunk_for_agents.py`). These are **reference labels, not verified ground truth** — they were not independently checked by a human, and three are wrong (below).
 
-**Corpus finding:** 76% of real SQL edits are semantically consequential (`DIFFERENT` + `SCHEMA_CHANGE`), and every real `WHERE`/`HAVING` touch in the sample was substantive — a touched predicate was never just cosmetic. Full breakdown in `mining/`.
+**Corpus finding (per those labels):** about 76% of the sampled edits are semantically consequential (`DIFFERENT` + `SCHEMA_CHANGE`) — real SQL edits are rarely cosmetic. Full breakdown in `mining/`.
 
 **Tool results on the same 213 pairs (current state, M1+M2+M3):**
 
 | | |
 |---|---|
-| Coverage (definitive verdict reached) | 10.8% |
-| **False `EQUIVALENT` count** | **0** |
-| Precision on decided cases | 87.0% |
+| Coverage (definitive verdict reached) | 10.8% (23 of 213) |
+| `EQUIVALENT` verdicts that contradict a label | **0** (all 3 match) |
+| Agreement with the labels on decided pairs | 87.0% (20 of 23) |
+
+The three disagreements are label errors: two are disproved by replayable witnesses, and one is a pair whose output columns changed (`SCHEMA_CHANGE`, labeled `DIFFERENT`).
 
 Coverage is low, and that's the honest, expected shape of where this stands: most of the corpus never reaches Stage 3 or 4 at all, rejected at Stage 0 for constructs genuinely out of v0's scope (Jinja templating, BigQuery scripting, window functions). Of what does get through, Stage 3 adds real but modest coverage on top of Stage 2/4 — one additional real production query (a reserved-word backtick-quoting fix) proven equivalent by SMT where exact canonical matching didn't catch it. Small movement, honestly reported. Soundness — the number that actually matters — is clean throughout.
 
@@ -144,13 +146,15 @@ This is what an equivalence checker's evaluation should look like: high recall o
 
 ### What the full corpus says about where the ceiling is
 
-Running the same pipeline across all **1,242** mined pairs (not just the labeled 213) is nearly identical: 10.1% coverage, still zero false `EQUIVALENT`. That near-match is itself a finding — the small sample was representative, so *sample size was never the bottleneck*. Nor is Stage 3's capability: its join-type-substitution, join-reordering, and `WHERE`/`ON` pushdown reasoning fired on **3 of 1,242 pairs**, all reserved-word quoting fixes; the join- and predicate-change buckets yielded **zero** proven-equivalent pairs, because those changes are genuine semantic edits, not the equivalence-preserving refactors Stage 3 proves. The ceiling is corpus composition: bigquery-etl is dominated by Jinja/scripting (Stage-0-rejected) and by real behavior changes. Exercising Stage 3's full range needs a refactor-heavy corpus (a dbt project's history, a SQL-formatter migration) — the reasoning is verified by the test suite regardless; this corpus just doesn't contain many cases that trigger it. Reproduce with `python mining/full_corpus_eval.py`.
+Running the same pipeline across all **1,242** mined pairs (not just the labeled 213) is nearly identical: 10.1% coverage (most of these pairs have no labels, so this run measures coverage, not correctness). That near-match is itself a finding — the small sample was representative, so *sample size was never the bottleneck*. Nor is Stage 3's capability: its join-type-substitution, join-reordering, and `WHERE`/`ON` pushdown reasoning fired on **3 of 1,242 pairs**, all reserved-word quoting fixes; the join- and predicate-change buckets yielded **zero** proven-equivalent pairs, because those changes are genuine semantic edits, not the equivalence-preserving refactors Stage 3 proves. The ceiling is corpus composition: bigquery-etl is dominated by Jinja/scripting (Stage-0-rejected) and by real behavior changes. Exercising Stage 3's full range needs a refactor-heavy corpus (a dbt project's history, a SQL-formatter migration) — the reasoning is verified by the test suite regardless; this corpus just doesn't contain many cases that trigger it. Reproduce with `python mining/full_corpus_eval.py`.
 
-Two `DIFFERENT` verdicts in this run disagree with the human label of `EQUIVALENT`. Both are the same pattern: an upstream source column was renamed and re-aliased back to the same output name, and the human labeler knew from external context that the rename preserved the data. provensql, reasoning only from the query text, cannot assume two differently-named columns hold identical data — that's a defensible default, not unsoundness, but it's a real limitation worth knowing: provensql currently has no way to declare "these two column names are known-equivalent under a rename," which would be a reasonable catalog extension.
+Two `DIFFERENT` verdicts in this run disagree with a label of `EQUIVALENT`. Both are the same pattern: an output column now reads from a differently-named source column (`tap_new_downloads AS new_downloads` replacing `new_downloads`), and the labeler reasoned from the intent of an upstream rename. By the definition the labels use — the same result on every database instance — the two queries are different, and provensql returns a witness instance showing it. If the two source columns are in fact known to hold identical data, that is knowledge outside the query text; provensql currently has no way to declare "these two column names are known-equivalent under a rename," which would be a reasonable catalog extension.
 
-### The comparison that motivated this project
+### Compared with an LLM judge
 
-An LLM judge given the same pairs will confidently call classic traps equivalent: `LEFT JOIN` → `JOIN` with a nullable key, `COUNT(x)` → `COUNT(*)`, `NOT IN` vs `NOT EXISTS` on a nullable column. Measured on the same 213 pairs, OpenAI `gpt-5` reaches 85.9% accuracy and claims equivalence on 30 pairs — but **2 of those are false `EQUIVALENT`s** (vs provensql's 0), the exact error that makes an LLM unsafe as a review gate. provensql either proves the divergence with a witness or honestly says it doesn't know. It never does the first thing. (Reproduce: `python eval/baselines.py --openai-model gpt-5`.)
+On the same 213 pairs, OpenAI `gpt-5` agrees with the reference labels about 86% of the time with 98% coverage, far above provensql's 10.8% coverage. It said `EQUIVALENT` on 2 pairs the labels mark as non-equivalent (Anthropic `claude-opus-5`: 1, one of the same pairs), but provensql answers `UNKNOWN` on both, so those counts rest on the labels alone. Where provensql does decide (23 pairs), both judges agree with it on every pair — including the three where the labels are wrong.
+
+So this corpus does **not** show provensql out-judging an LLM. The difference is what comes back: a judge returns a label, while provensql returns a proof that states its assumptions, a database instance you can replay, or an explicit refusal — and its no-false-`EQUIVALENT` guarantee is measured where ground truth is known by construction (0 of 511 mutations, above). Details in [docs/evaluation.md](docs/evaluation.md). (Reproduce: `python eval/baselines.py --openai-model gpt-5`.)
 
 ## Corpus & licensing
 
