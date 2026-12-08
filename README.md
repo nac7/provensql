@@ -182,7 +182,7 @@ If you use provensql in academic work, please cite the archived release
 To cite the accompanying paper:
 
 > Nachiket Lele. *provensql: Sound, Catalog-Aware Detection of Behavior-Changing
-> SQL Edits — and Why LLMs Can't Be Trusted To Do It.* Preprint, Zenodo, 2026.
+> SQL Edits.* Preprint (v3), Zenodo, 2026.
 > https://doi.org/10.5281/zenodo.21853966
 
 Machine-readable metadata is in [CITATION.cff](CITATION.cff); GitHub's "Cite
